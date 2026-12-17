@@ -15,6 +15,9 @@ ExecStart=/usr/local/bin/python3 /home/pi/tree/thetree.py --service --log DEBUG
 Restart=always
 KillSignal=SIGINT
 #User=pi
+<<<<<<< HEAD
+>>>>>>> 588bc5c80190da5fbb9811cbb4ef7df6b53b00b1
+=======
 >>>>>>> 588bc5c80190da5fbb9811cbb4ef7df6b53b00b1
 # Note: setting PYTHONUNBUFFERED is necessary to see the output of this service in the journal
 # See https://docs.python.org/2/using/cmdline.html#envvar-PYTHONUNBUFFERED
