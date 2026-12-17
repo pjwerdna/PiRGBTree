@@ -1,0 +1,20 @@
+{
+    "config_topic": "homeassistant/switch/%MYNAME%/random/config",
+    "availability_topic": "homeassistant/light/%MYNAME%/availability",
+    "name": "Random Mode",
+    "command_topic": "homeassistant/switch/%MYNAME%/random/set",
+    "state_topic": "homeassistant/switch/%MYNAME%/random/state",
+    "payload_off": "OFF",
+    "payload_on": "ON",
+    "unique_id": "Random%MYNAME%",
+    "device": {
+        "identifiers": "%MYNAME%:%MAC%",
+        "manufacturer": "AJP",
+        "model": "Pi",
+        "name": "%MYNAME%",
+        "sw_version": "%VERSION%"
+    }
+}
+    
+    
+    

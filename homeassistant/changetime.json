@@ -1,0 +1,19 @@
+{
+    "config_topic": "homeassistant/select/%MYNAME%/changetime/config",
+    "availability_topic": "homeassistant/light/%MYNAME%/availability",
+    "name": "Time Between Change",
+    "command_topic": "homeassistant/select/%MYNAME%/changetime/set",
+    "state_topic": "homeassistant/select/%MYNAME%/changetime/state",
+    "options": ["%CHANGETIMES%"],
+    "unique_id": "ChangeTime%MYNAME%",
+    "device": {
+        "identifiers": "%MYNAME%:%MAC%",
+        "manufacturer": "AJP",
+        "model": "Pi",
+        "name": "%MYNAME%",
+        "sw_version": "%VERSION%"
+    }
+}
+    
+    
+    
