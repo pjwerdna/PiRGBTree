@@ -1,5 +1,5 @@
 {
-    "config_topic": "homeassistant/select/%MYNAME%/display/config",
+    "config_topic": "homeassistant/select/%MYNAME%/mode/config",
     "availability_topic": "homeassistant/light/%MYNAME%/availability",
     "name": "Display Mode",
     "command_topic": "homeassistant/select/%MYNAME%/mode/set",

@@ -10,6 +10,8 @@ https://github.com/ThePiHut/rgbxmastree#rgbxmastree
 
 Spiral and Rotate code taken from https://github.com/rendzina/XmasTree
 
+NOT verified to work on the latest Raspberry Pi Debian Pixie
+
 # Description
 
 Provides a simple web interface to the tree.
@@ -26,25 +28,28 @@ For convenience the web page also allows shutting down the Raspberry Pi and rest
  - [3D RGB Xmas Tree for Raspberry Pi](https://thepihut.com/products/3d-rgb-xmas-tree-for-raspberry-pi)
 
  ## Software
-If you're using Raspbian Desktop, you don't need to install anything else. If you're
-using Raspbian Lite, you'll need to install gpiozero with:
+If you're using Raspbian Desktop, you don't need to install these. If you're
+using Raspbian Lite, you'll need to install gpiozero and pip with:
 
 ```bash
 sudo apt install python3-gpiozero
+sudo apt install pip
 ```
 
 Also requires the following
 ```bash
-sudo pip install web.py
-sudo pip install paho-mqtt
+pip3 install web.py
+pip3 install paho-mqtt
 ```
 
 Might require the following if [sdnotify](https://github.com/bb4242/sdnotify) is not present
 ```bash
-pip install sdnotify
+pip3 install sdnotify
 ```
 
 Copy all files to /home/pi/tree
+
+If you are not using the same user as mme, ajp, you will need to change the paths in the service file
 
 Install service so tree starts when the pi does
 ```bash
@@ -106,3 +111,8 @@ http://pitree:8080/api?action=<comand>&value=<value>
 - 2.2 Fixed bugs
 - 2.3 Added settings for Auto mode to cotrol which layout can be chosen
 - 2.4 Added partial support for Homeassistant integration via MQTT
+- 2.6 Fixed uniqueID value which fixed disabling of colour setting
+- 2.7 Multiple fixes
+  - HomeAssistant integration works again
+  - Settings page doesnt revert mqtt values while your editing them
+  - Added separate switch for Random display to HomeAssistant

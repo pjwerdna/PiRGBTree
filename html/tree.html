@@ -104,9 +104,11 @@ $def with (title,StateSelect,ModeSelect,checks,brightnesses, mqttserver, mqttuse
 					document.getElementById('timeleft').innerHTML = myarr.timeleft
 				}
 			}
-			document.getElementById('mqttserver').value = myarr.mqttserver
-			document.getElementById('mqttusername').value = myarr.mqttusername
-			document.getElementById('mqttpassword').value = myarr.mqttpassword
+			if (showsettings == false) {
+				document.getElementById('mqttserver').value = myarr.mqttserver
+				document.getElementById('mqttusername').value = myarr.mqttusername
+				document.getElementById('mqttpassword').value = myarr.mqttpassword
+			}
 		};
 
 		function ShowSettingsArea(settingsvalue) {
