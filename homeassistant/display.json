@@ -5,9 +5,15 @@
     "command_topic": "homeassistant/light/%MYNAME%/display/set",
     "configuration_url":"%CONFIGURL%",
     "state_topic": "homeassistant/light/%MYNAME%/display/state",
+<<<<<<< HEAD
     "brightness_state_topic":"homeassistant/light/%MYNAME%/display/brightness",
     "brightness_command_topic":"homeassistant/light/%MYNAME%/display/setbrightness",
     "brightness_scale": 31,
+=======
+    "brightness_state_topic":"homeassistant/light/%MYNAME%/brightness",
+    "brightness_command_topic":"homeassistant/light/%MYNAME%/setbrightness",
+    "brightness_scale": 100,
+>>>>>>> 588bc5c80190da5fbb9811cbb4ef7df6b53b00b1
     "rgb_state_topic": "homeassistant/light/%MYNAME%/display/colour",
     "rgb_command_topic": "homeassistant/light/%MYNAME%/display/setcolour",
     "rgb_value_template": "{{ value }}",    
