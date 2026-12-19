@@ -10,7 +10,7 @@ https://github.com/ThePiHut/rgbxmastree#rgbxmastree
 
 Spiral and Rotate code taken from https://github.com/rendzina/XmasTree
 
-NOT verified to work on the latest Raspberry Pi Debian Pixie
+
 
 # Description
 
@@ -20,6 +20,10 @@ This allows selection from a number of LED Modes. Including "Sparkles","Hue","La
 
 For convenience the web page also allows shutting down the Raspberry Pi and restarting of the code to simplify development.
 
+## NOTE 
+- not verified to work on the latest Raspberry Pi Debian Pixie
+- mqtt password is stored in plain text in the file settings.json
+- Web interface has no security
 # Installation
 
  ## Hardware
@@ -49,7 +53,7 @@ pip3 install sdnotify
 
 Copy all files to /home/pi/tree
 
-If you are not using the same user as mme, ajp, you will need to change the paths in the service file
+* If you are not using the same user as mine, ajp, you will need to change the paths in the service file
 
 Install service so tree starts when the pi does
 ```bash
@@ -116,3 +120,8 @@ http://pitree:8080/api?action=<comand>&value=<value>
   - HomeAssistant integration works again
   - Settings page doesnt revert mqtt values while your editing them
   - Added separate switch for Random display to HomeAssistant
+- 2.8
+  - hostname in lowercase now used as mqtt client id
+  - fixed brightness setting from Homeassistant
+  - removed some logging that was used for debugging
+  - doesnt error if mqtt isnt configured

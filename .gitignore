@@ -13,3 +13,5 @@ rfcomm.service
 PiRGBTree
 .vscode/bookmarks.json
 settings.json
+original_tree.py
+.gitignore

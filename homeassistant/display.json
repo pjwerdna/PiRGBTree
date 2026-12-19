@@ -7,7 +7,7 @@
     "state_topic": "homeassistant/light/%MYNAME%/display/state",
     "brightness_state_topic":"homeassistant/light/%MYNAME%/display/brightness",
     "brightness_command_topic":"homeassistant/light/%MYNAME%/display/setbrightness",
-    "brightness_scale": 31,
+    "brightness_scale": 20,
     "rgb_state_topic": "homeassistant/light/%MYNAME%/display/colour",
     "rgb_command_topic": "homeassistant/light/%MYNAME%/display/setcolour",
     "rgb_value_template": "{{ value }}",    

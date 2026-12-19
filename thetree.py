@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 
-softwareVersion = "2.7"
+softwareVersion = "2.8"
 #
 # Note no security on the web server on port 8080
 # Requires RGB Tree from
@@ -29,7 +29,7 @@ import argparse
 import sys
 import os
 import json
-# mqttf"
+# mqtt from
 # https://eclipse.dev/paho/files/paho.mqtt.python/html/client.html
 import paho.mqtt.client as mqtt
 import socket
@@ -51,8 +51,8 @@ from pathlib import Path
 treespeed = 0.1
 
 # run mode (See modelist)
-treestate = 2   # random
-currenttreemode = 1
+# treestate = 2   # random
+# currenttreemode = 1
 
 # mqtt default
 mqttserver = ""
@@ -70,9 +70,9 @@ WATCHDOGTIME = 5 #10
 stopping = False
 
 # Next display mode
-nextdisplay = currenttreemode
-lasttreemode = currenttreemode # tracks last tremode via api that wasnt "off"
-lasttreestate = treestate
+# nextdisplay = currenttreemode
+# lasttreemode = currenttreemode # tracks last tremode via api that wasnt "off"
+# lasttreestate = treestate
 
 statelist = ["Off","On","Random"]
 modelist = ["Sparkles","Hue","Layers","Spiral","Rotate","Fixed Colour"]
@@ -91,12 +91,6 @@ urls = (
     '/tree', 'webtree',
     '/settings', 'settings'
 )
-
-PixelList = (0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23)
-SPIRAL = [12,6,15,16,0,7,19,24,11,5,14,17,1,8,20,23,10,4,13,18,2,9,21,22,3]
-
-# Spiral (partialy done)
-# 7,15,16,12,6,19,24,0), (8,14,17,11,5,20,23,1),(
 
 def random_color():
     # Turn off 1 time in 6
@@ -121,7 +115,7 @@ class MQTTThread(threading.Thread):
         self.doneHAconfig = False
         self.STATE_OFFLINE = "offline"
         self.STATE_ONLINE = "online"        
-        self.mqtt_client_id = "pitree"
+        self.mqtt_client_id = socket.gethostname().lower()
         self.stopping = False
         self.mqttbroker = mqttserver
         self.mqttusername = mqttusername
@@ -155,7 +149,7 @@ class MQTTThread(threading.Thread):
         self.secsbetweenchanges = [30,60,90,120,150,180,210,240]
 
     def on_connect(self,client, userdata, flags, rc, properties):
-        global treestate
+        # global treestate
         log.info("mqtt connected to '%s' as '%s' with result code %s", self.mqttbroker, self.mqtt_client_id, str(rc))
 
         if (self.doneHAconfig == False):
@@ -164,6 +158,7 @@ class MQTTThread(threading.Thread):
         # Subscribing in on_connect() means that if we lose the connection and
         # reconnect then subscriptions will be renewed if the broker doesnt remember.
         self.client.subscribe(self.displaycommand)
+        self.client.subscribe(self.displaysetbrightness)
         self.client.subscribe(self.modecommand)
         self.client.subscribe(self.HA_STATUS,1)
         self.client.subscribe(self.rgb_command)
@@ -172,22 +167,21 @@ class MQTTThread(threading.Thread):
         self.publishStatus()
 
     def publishStatus(self):    
-        global treestate, nextdisplay
-
-        if (treestate == 0):
-            self.client.publish(self.getandreplacevars("display","state_topic"),self.STATE_OFF)
-        else:
-            self.client.publish(self.getandreplacevars("display","state_topic"),self.STATE_ON)         
-            # self.client.publish(self.getandreplacevars("display","brightness_state_topic"),int(tree.brightness_bits/31*100)) 
-            self.client.publish(self.getandreplacevars("display","brightness_state_topic"),requiredbrightness)
-            if treestate == 2: 
-                self.client.publish(self.getandreplacevars("random","state_topic"),self.STATE_ON) 
+        if self.client != None:
+            if (displaythread.treestate == 0):
+                self.client.publish(self.getandreplacevars("display","state_topic"),self.STATE_OFF)
             else:
-                self.client.publish(self.getandreplacevars("random","state_topic"),self.STATE_OFF) 
-        self.publishstate("mode",modelist[nextdisplay])
-        if displaytime in self.secsbetweenchanges:
-            index = self.secsbetweenchanges.index(displaytime)
-            self.publishstate("change",self.timebetweenchanges[index])
+                self.client.publish(self.getandreplacevars("display","state_topic"),self.STATE_ON)         
+                # self.client.publish(self.getandreplacevars("display","brightness_state_topic"),int(tree.brightness_bits/31*100)) 
+                self.client.publish(self.getandreplacevars("display","brightness_state_topic"),requiredbrightness)
+                if displaythread.treestate == 2: 
+                    self.client.publish(self.getandreplacevars("random","state_topic"),self.STATE_ON) 
+                else:
+                    self.client.publish(self.getandreplacevars("random","state_topic"),self.STATE_OFF) 
+                self.publishstate("mode",modelist[displaythread.nextdisplay])
+                if displaythread.displaytime in self.secsbetweenchanges:
+                    index = self.secsbetweenchanges.index(displaythread.displaytime)
+                    self.publishstate("change",self.timebetweenchanges[index])
         
 
     # Not used yet! May not work!
@@ -197,7 +191,7 @@ class MQTTThread(threading.Thread):
 
     # The callback for when a PUBLISH message is received from the server.
     def on_message(self,client, userdata, msg):
-        global treestate, treemodeset, currenttreemode, maxbrightness, displaythread, fixed_colour, displaytime
+        global maxbrightness, displaythread, fixed_colour
         #    if msg.topic.find("/255/") == -1:
         payload = msg.payload.decode('utf-8')
         log.debug("mqtt " + msg.topic + " = " + payload)
@@ -212,21 +206,21 @@ class MQTTThread(threading.Thread):
         # log.info("mc=%s", self.rgb_command)
         if (topic == self.displaycommand):
             if (payload == self.STATE_ON):
-                if treestate == 0:
-                    treestate = 2 # random mode if it was off
-                    treemodeset = True
+                if displaythread.treestate == 0:
+                    displaythread.treestate = 2 # random mode if it was off
+                    displaythread.treemodeset = True
                     displaythread.updatedisplay = False
             else:
-                treestate = 0
-                treemodeset = True
+                displaythread.treestate = 0
+                displaythread.treemodeset = True
                 displaythread.updatedisplay = False
 
         elif (topic == self.modecommand):
             if payload in modelist:
-                currenttreemode = modelist.index(payload)
-                log.info("mode %s", modelist[currenttreemode])
-                treemodeset = True
-                treestate = 1               # ensure tree is on
+                displaythread.currenttreemode = modelist.index(payload)
+                log.info("mode %s", modelist[displaythread.currenttreemode])
+                displaythread.treemodeset = True
+                displaythread.treestate = 1               # ensure tree is on
                 displaythread.updatedisplay = False
                 self.publishStatus()
             else:
@@ -236,17 +230,17 @@ class MQTTThread(threading.Thread):
             pass                
             if payload in self.timebetweenchanges:
                 index = self.timebetweenchanges.index(payload)
-                displaytime = int(self.secsbetweenchanges[index])
+                displaythread.displaytime = int(self.secsbetweenchanges[index])
                 self.publishstate("change",self.timebetweenchanges[index])
 
         elif (topic == self.randomcommand):
             if payload.lower() == "on":
-                if treestate == 1:
-                    treestate = 2
+                if displaythread.treestate == 1:
+                    displaythread.treestate = 2
                     displaythread.updatedisplay = False
             else:
-                if treestate == 2:
-                    treestate = 1
+                if displaythread.treestate == 2:
+                    displaythread.treestate = 1
                     displaythread.updatedisplay = False
             self.publishStatus()
 
@@ -255,37 +249,35 @@ class MQTTThread(threading.Thread):
             fixed_colour_list = payload.split(",")
             try:
                 fixed_colour = (int(fixed_colour_list[0])/255, int(fixed_colour_list[1])/255, int(fixed_colour_list[2])/255)
-                currenttreemode = fixedcoloutmode # Fixed colour
+                displaythread.currenttreemode = fixedcoloutmode # Fixed colour
                 log.info("new colour %s", fixed_colour)
-                treemodeset = True
-                treestate = 1 # fixed mode
-                # if (currenttreemode >= 0):
-                #     lasttreemode = currenttreemode     
+                displaythread.treemodeset = True
+                displaythread.treestate = 1 # fixed mode
+                # if (displaythread.currenttreemode >= 0):
+                #     displaythread.lasttreemode = displaythread.currenttreemode     
                 displaythread.updatedisplay = False            
                 self.publishstateRGB("display",payload)
                 self.publishStatus()
             except Exception as e :
                 log.error(e)
-            # if (currenttreemode >= 0):
-            #     lasttreemode = currenttreemode   
+            # if (displaythread.currenttreemode >= 0):
+            #     lasttreemode = displaythread.currenttreemode   
 
         elif (topic == self.displaysetbrightness):
-            log.debug("Brightness Value %s", payload)
-            requiredbrightness = int((maxbrightness/100)*int(payload))
-            log.info("new brightness %s", value)
+            requiredbrightness = int(payload) # int((maxbrightness/100)*int(payload))
             if requiredbrightness < 1:
                 requiredbrightness = 1
-            elif (requiredbrightness > 31):
-                requiredbrightness = 31
-            log.info("new brightness (1-31) %d", requiredbrightness)
-            tree.brightness_bits = int(requiredbrightness)            
-            # self.client.publish(self.displaybrightness,payload)
+            elif (requiredbrightness > maxbrightness):
+                requiredbrightness = maxbrightness
+            log.debug("new brightness (1-%d) %d", maxbrightness, requiredbrightness)
+            tree.brightness_bits = requiredbrightness
             self.client.publish(self.getandreplacevars("display","brightness_state_topic"),requiredbrightness)
 
         elif (topic == self.HA_STATUS):
             self.client.publish(self.available,self.STATE_ONLINE)
+            self.publishStatus()
 
-        log.info("on message, treestate=%d", treestate)
+        log.info("on message, treestate=%d", displaythread.treestate)
 
     def GetIPAndMACForNetwork(self,Network): # find the IP of the given network
         ipv4 = os.popen('ip addr show ' + Network).read()
@@ -306,7 +298,8 @@ class MQTTThread(threading.Thread):
         return ipaddress, macaddress
 
     def stop(self):
-        self.client.loop_stop()
+        if self.client != None:
+            self.client.loop_stop()
         log.info("mqtt stopped")
 
     def run(self):
@@ -333,7 +326,7 @@ class MQTTThread(threading.Thread):
                     if (self.client != None):
                         self.client.loop_start()
                     else:
-                        clientcheck = 30
+                        clientcheck = 120
 
         log.info("mqtt stopped")
         if (self.available != ""):
@@ -365,7 +358,7 @@ class MQTTThread(threading.Thread):
         log.info("Reading homeassistant files")
         for file in dirs:
             filepath = os.path.join(path,file)
-            log.info(filepath)
+            log.debug("Reading %s", file)
             with open(filepath,'r') as fileio:
                 lines = fileio.read()
             fulljson, config_topic, availability_topic, command_topic, state_topic = self.processHAjson(lines)
@@ -394,7 +387,7 @@ class MQTTThread(threading.Thread):
                 self.modecommand = command_topic
                 configjson = self.replacevars(json.dumps(fulljson))
                 modelistastext = "\",\"".join(modelist) 
-                log.debug("modes '%s'", modelistastext )
+                # log.debug("modes '%s'", modelistastext )
                 configjson = configjson.replace("%MODES%", modelistastext )
                 self.publishDirect(config_topic, configjson, True)
                 # self.available = availability_topic
@@ -405,7 +398,7 @@ class MQTTThread(threading.Thread):
                 self.changecommand = command_topic
                 configjson = self.replacevars(json.dumps(fulljson))
                 changelistastext = "\",\"".join(self.timebetweenchanges) 
-                log.debug("change times '%s'", changelistastext )
+                # log.debug("change times '%s'", changelistastext )
                 configjson = configjson.replace("%CHANGETIMES%", changelistastext )
                 self.publishDirect(config_topic, configjson, True)
                 # self.available = availability_topic
@@ -464,6 +457,11 @@ class MQTTThread(threading.Thread):
         lines = lines.replace("%IPADDRESS%",self.IPaddress)
         return lines
 
+
+    def publish(self,key,value):
+        if self.client != None:
+            self.client.publish(key, value)
+
     def publishDirect(self,itemname, itemvalue, retainThis = False):
         #log.debug("Publish %s", itemvalue)
         if ((self.client != None) and (itemname != None)):
@@ -506,18 +504,17 @@ class MQTTThread(threading.Thread):
 
     def publishstate(self,typename,statevalue):
         #log.debug("Publish State %s=%s", typename, statevalue)
-        if (mqttthread != None):
-            if ((statevalue == "0") or (statevalue.lower() == "off")):
-                self.publishDirect(mqttthread.getandreplacevars(typename,"state_topic"),self.STATE_OFF)
-            elif ((statevalue == "1") or (statevalue.lower() == "on")):
-                self.publishDirect(mqttthread.getandreplacevars(typename,"state_topic"),self.STATE_ON)
-            else:
-                self.publishDirect(mqttthread.getandreplacevars(typename,"state_topic"),statevalue)
-
+        if ((statevalue == "0") or (statevalue.lower() == "off")):
+            self.publishDirect(self.getandreplacevars(typename,"state_topic"),self.STATE_OFF)
+        elif ((statevalue == "1") or (statevalue.lower() == "on")):
+            self.publishDirect(self.getandreplacevars(typename,"state_topic"),self.STATE_ON)
+        else:
+            self.publishDirect(self.getandreplacevars(typename,"state_topic"),statevalue)
+        
     def publishstateRGB(self,typename,statevalue):
         #log.debug("Publish RGB State %s=%s", typename, statevalue)
-        self.publishDirect(mqttthread.getandreplacevars(typename,"rgb_state_topic"),statevalue)
-        self.publishDirect(mqttthread.getandreplacevars(typename,"brightness_state_topic"),int(tree.brightness_bits/31*100)) 
+        self.publishDirect(self.getandreplacevars(typename,"rgb_state_topic"),statevalue)
+        self.publishDirect(self.getandreplacevars(typename,"brightness_state_topic"),int(requiredbrightness)) 
 
 # run the tree
 class treethread(threading.Thread):
@@ -528,6 +525,12 @@ class treethread(threading.Thread):
         self.stopping = False
         self.mqttthread = mqttthread
         log.info("TreeThread Started")
+        self.treemodeset = True
+        self.treestate = 2
+        self.lasttreestate = 2
+        self.currenttreemode = 1
+        self.lasttreemode = -1
+        self.displaytime = 60
 
     def next(self):
         self.updatedisplay = False
@@ -537,18 +540,18 @@ class treethread(threading.Thread):
         self.updatedisplay = False
 
     def run(self):
-        global currenttreemode, nextdisplay, fixed_colour, treestate, lasttreestate
+        global fixed_colour
 
         log.info("Starting tree display")
 
         lastrandomdisplay = -1
         while(not self.stopping ):
-            if (treestate == 0):
+            if (self.treestate == 0):
                 tree.display = True
                 tree.off()
                 time.sleep(1)
 
-            elif treestate == 2:
+            elif self.treestate == 2:
                 #nextdisplay = random.randrange(modecount)
                 allowedmodescopy = allowedmodes.copy()
                 if (allowedmodescopy.count(lastrandomdisplay)):
@@ -556,7 +559,7 @@ class treethread(threading.Thread):
                     # log.debug("choose from " + ",".join(str(e) for e in allowedmodescopy) + " removed " + str(lastrandomdisplay))
                 randompick = random.randrange(0,len(allowedmodescopy))
                 #log.debug("randompick=" + str(randompick) +" max " + str(len(allowedmodescopy)))
-                nextdisplay = allowedmodescopy[randompick]
+                displaythread.nextdisplay = allowedmodescopy[randompick]
                 
                 # Get New random mode if its the same as the last one
                 # while (lastrandomdisplay == nextdisplay) & (len(allowedmodescopy) > 1):
@@ -564,54 +567,53 @@ class treethread(threading.Thread):
                 #     randompick = random.randrange(0,len(allowedmodescopy))
                 #     log.debug("randompick=" + str(randompick) +" max " + str(len(allowedmodescopy)))
                 #     nextdisplay = allowedmodescopy[randompick]
-                lastrandomdisplay = nextdisplay
+                self.lastrandomdisplay = self.nextdisplay
                 
 
             else: # Fixed display mode
-                nextdisplay = currenttreemode
+                self.nextdisplay = self.currenttreemode
                 # log.debug("display fixed at %d", nextdisplay)
 
-            if (lasttreestate != treestate):
-                lasttreestate = treestate
-                log.info("loop treestate=%d", treestate)
-                if (treestate == 0):
+            if (self.lasttreestate != self.treestate):
+                self.lasttreestate = self.treestate
+                if (self.treestate == 0):
                     self.mqttthread.publishstate("display","off")
                     #mqttthread.client.publish(mqttthread.getandreplacevars("display","state_topic"),mqttthread.STATE_OFF)
                 else:
                     self.mqttthread.publishstate("display","on")
                     #mqttthread.client.publish(mqttthread.getandreplacevars("display","state_topic"),mqttthread.STATE_ON)   
 
-            if (treestate != 0):
+            if (self.treestate != 0):
                 if (self.mqttthread.client != None):
                     # log.info("tree 1 state %s", self.mqttthread.getandreplacevars("mode","state_topic"))
-                    self.mqttthread.publishstate("mode",modelist[nextdisplay])
+                    self.mqttthread.publishstate("mode",modelist[self.nextdisplay])
                     #self.mqttthread.client.publish(self.mqttthread.getandreplacevars("mode","state_topic"),modelist[nextdisplay])
 
                 # log.debug("display picked %d", nextdisplay)
-                if nextdisplay == 0:
+                if self.nextdisplay == 0:
                     self.randomsparkles()
 
-                elif nextdisplay == 1:
+                elif self.nextdisplay == 1:
                     self.hue()
 
-                elif nextdisplay == 2:
+                elif self.nextdisplay == 2:
                     self.layers()
 
-                elif nextdisplay == 3:
+                elif self.nextdisplay == 3:
                     self.spiral()
 
-                elif nextdisplay == 4:
+                elif self.nextdisplay == 4:
                     self.rotate()
 
-                elif nextdisplay == 5:
+                elif self.nextdisplay == 5:
                     self.flicker()
-                    self.mqttthread.publishstateRGB("display","255,255,255")
+                    # self.mqttthread.publishstateRGB("display","255,255,255")
 
                 else:
-                    treemodeset = True
+                    self.treemodeset = True
                     tree.off()
 
-        treemodeset = True
+        self.treemodeset = True
         tree.off()
         log.info("Stopped tree display")
 
@@ -631,6 +633,8 @@ class treethread(threading.Thread):
 
     def hue(self):
         #tree.color = Color('red')
+        PixelList = (0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23)
+
 
         self.updatedisplay = True
         tree.display = True
@@ -703,7 +707,6 @@ class treethread(threading.Thread):
         global fixed_colour
         tree.color = fixed_colour
         if self.mqttthread != None:
-            log.info("fixed at %s", tree.color)
             self.mqttthread.publishstateRGB("display",str(int(tree.color[0]*255))+","+str(int(tree.color[1]*255))+","+str(int(tree.color[2]*255)))
 
         self.updatedisplay = True
@@ -720,19 +723,27 @@ class treethread(threading.Thread):
                 pixel.color = (0,0,0)
 
     def spiral(self):
+        SPIRAL = [12,6,15,16,0,7,19,24,11,5,14,17,1,8,20,23,10,4,13,18,2,9,21,22,3]
+
         self.updatedisplay = True
+        # turn on immediate updates
         tree.display = True
         length = len(SPIRAL)
         if self.mqttthread != None:
             self.mqttthread.publishstateRGB("display","128,128,128")
+        # now spirals up, turns off, spirals down and turns off
         while(self.updatedisplay ) and (not self.stopping ):
             for number, val in enumerate(SPIRAL): # up from bottom
-              #~ print("S",number,number/length,val)
-              tree[val].color = Color.from_hsv(0.8,number/length,1).rgb
+                # log.info("FS %d, %f, %d",number,number/length,val)
+                tree[val].color = Color.from_hsv(0.8,number/length,1).rgb
+            for number, val in enumerate(SPIRAL): # up from bottom
+              tree[val].color = (0,0,0) 
             if (self.updatedisplay) and (not self.stopping ):
                 for number, val in reversed(list(enumerate(SPIRAL))): # down from top
-                    #~ print("S",number,number/length,val)
+                    # log.info("BS %d, %f, %d",number,number/length,val)
                     tree[val].color = Color.from_hsv(0.8,number/length,1).rgb
+            for number, val in enumerate(SPIRAL): # up from bottom
+              tree[val].color = (0,0,0) 
 
     def rotate(self):
         ROTATE = [[12,11,10],[6,5,4],[15,14,13],[16,17,18],[0,1,2],[7,8,9],[19,20,21],[24,23,22]]
@@ -765,8 +776,13 @@ class treethread(threading.Thread):
 def StopAll(action):
     global stopping
     try:
+        try:
+            mqttthread.publish(mqttthread.available,mqttthread.STATE_OFFLINE)
+        except Exception as e: # stream not valid I guess
+            log.error("Exception in StopAll at offline: %s" , e)
+        
         treeweb.stop()
-        treemodeset = True
+        displaythread.treemodeset = True
         stopping = True
         displaythread.stop()
         mqttthread.stop()
@@ -798,22 +814,22 @@ class error:
 
 class webtree:
     def GET(self):
-        global currenttreemode, treemodeset, allowedmodes, treestate
+        global allowedmodes
 
         #user_data = web.input(mode="")
 
         #if (user_data.mode != ""):
         #    try: 
         #        if (user_data.mode.upper == "ON"):
-        #            currenttreemode = 1
+        #            displaythread.currenttreemode = 1
         #        else:
-        #            currenttreemode = modelist.index(user_data.mode)
-        #        log.info("new treemode %s", currenttreemode)
+        #            displaythread.currenttreemode = modelist.index(user_data.mode)
+        #        log.info("new treemode %s", displaythread.currenttreemode)
         #        treemodeset = True
         #    except:
         #        log.debug("Invalid treemode %s", user_data.mode)
-        currentstate = makeselector(statelist,statelist[treestate]) 
-        currentmode = makeselector(modelist,modelist[currenttreemode])
+        currentstate = makeselector(statelist,statelist[displaythread.treestate]) 
+        currentmode = makeselector(modelist,modelist[displaythread.currenttreemode])
         modeno = 0
         checks = ""
         for modevalue in modelist:
@@ -832,7 +848,7 @@ class webtree:
 
 class settings:
     def GET(self):
-        currentmode = makeselector(modelist,modelist[currenttreemode])
+        currentmode = makeselector(modelist,modelist[displaythread.currenttreemode])
         modeno = 0
         checks = ""
         for modevalue in modelist:
@@ -852,11 +868,11 @@ class api:
 
         try:
             data = web.data()
-            log.debug("posted=%s",str(data))
+            # log.debug("posted=%s",str(data))
             jsoninput = json.loads(data)
             log.debug("server=%s", jsoninput["mqttserver"])
             log.debug("user=%s", jsoninput["mqttusername"])
-            log.debug("PW=%s",  jsoninput["mqttpassword"])
+            # log.debug("PW=%s",  jsoninput["mqttpassword"])
             if (jsoninput["mqttpassword"] != ""):
                 mqttserver = jsoninput["mqttserver"]
                 mqttusername = jsoninput["mqttusername"]
@@ -870,11 +886,16 @@ class api:
                 my_dict['mqttpassword'] = mqttpassword
                 with open("settings.json", "w") as fi:
                     json.dump(my_dict, fi)                
+                # have setup mqtt, may as well try it
+                mqttthread.mqttbroker = mqttserver
+                mqttthread.mqttusername = mqttusername
+                mqttthread.mqttpassword = mqttpassword
+                log.info("set mqttserver=%s, user=%s", mqttthread.mqttbroker, mqttthread.mqttusername)
 
         except Exception as e: # stream not valid I guess
             log.error("Exception in POST JSON: %s" , str(e))
 
-        Statusjson = { 'TreeState': statelist[treestate], 'TreeStateNo': treestate, 'ModeText': modelist[currenttreemode], 'ModeNo': currenttreemode, 'Current': modelist[nextdisplay], 'Brightness': requiredbrightness, 'displaytime': int(displaytime), 'timeleft': int(timeleft), 
+        Statusjson = { 'TreeState': statelist[displaythread.treestate], 'TreeStateNo': displaythread.treestate, 'ModeText': modelist[displaythread.currenttreemode], 'ModeNo': displaythread.currenttreemode, 'Current': modelist[displaythread.nextdisplay], 'Brightness': requiredbrightness, 'displaytime': int(displaythread.displaytime), 'timeleft': int(timeleft), 
             'mqttserver':mqttserver, 'mqttusername':mqttusername, 'mqttpassword':"" }
         Statusjson['allowedmodes'] = allowedmodes
 
@@ -882,7 +903,7 @@ class api:
         return json.dumps(Statusjson)
 
     def GET(self):
-        #global currenttreemode, treemodeset, nextdisplay, requiredbrightness, fixed_colour, timeleft, allowedmodes, displaytime, lasttreemode, treestate, maxbrightness, lasttreestate
+        #global treemodeset, nextdisplay, requiredbrightness, fixed_colour, timeleft, allowedmodes, displaytime, lasttreemode, treestate, maxbrightness, lasttreestate
         #global mqttserver, mqttusername, mqttpassword
 
         user_data = web.input(action="",value="")
@@ -902,7 +923,7 @@ class api:
         except Exception as e: # stream not valid I guess
             log.error("Exception in Web Server: %s" , e)
 
-        Statusjson = { 'TreeState': statelist[treestate], 'TreeStateNo': treestate, 'ModeText': modelist[currenttreemode], 'ModeNo': currenttreemode, 'Current': modelist[nextdisplay], 'Brightness': requiredbrightness, 'displaytime': int(displaytime), 'timeleft': int(timeleft),
+        Statusjson = { 'TreeState': statelist[displaythread.treestate], 'TreeStateNo': displaythread.treestate, 'ModeText': modelist[displaythread.currenttreemode], 'ModeNo': displaythread.currenttreemode, 'Current': modelist[displaythread.nextdisplay], 'Brightness': requiredbrightness, 'displaytime': int(displaythread.displaytime), 'timeleft': int(timeleft),
             'mqttserver':mqttserver, 'mqttusername':mqttusername, 'mqttpassword':"" }
 
         Statusjson['allowedmodes'] = allowedmodes
@@ -911,37 +932,31 @@ class api:
         return json.dumps(Statusjson)
 
     def doaction(self, action, value):
-        global currenttreemode, treemodeset, nextdisplay, requiredbrightness, fixed_colour, timeleft, allowedmodes, displaytime, lasttreemode, treestate, maxbrightness, lasttreestate
+        global requiredbrightness, fixed_colour, timeleft, allowedmodes, maxbrightness
         global mqttthread
     
         try:
 
             if (action == "STATE"):
                 try:
-                    #if (value.upper() == "ON"):
-                        #currenttreemode = defaulttreemode
-                    #    treestate = statelist.index(value)
-                        #requiredbrightness = defaultrequiredbrightness
-                        #tree.brightness_bits = requiredbrightness
-                    #else
-                    log.info("old treestate %s", treestate)
+                    log.info("old treestate %s", displaythread.treestate)
                     if (value.upper() == "LAST"):
-                        currenttreemode = lasttreemode
-                        treestate = lasttreestate
-                        if (currenttreemode == 0):
-                            currenttreemode = defaulttreemode
-                        if (treestate == 0):
-                            treestate = defaulttreestate
+                        displaythread.currenttreemode = displaythread.lasttreemode
+                        displaythread.treestate = displaythread.lasttreestate
+                        if (displaythread.currenttreemode == 0):
+                            displaythread.currenttreemode = defaulttreemode
+                        if (displaythread.treestate == 0):
+                            displaythread.treestate = defaulttreestate
                     else:
-                        treestate = statelist.index(value)
+                        displaythread.treestate = statelist.index(value)
 
-                    log.info("new treestate %s", treestate)
-                    treemodeset = True
-                    if (currenttreemode >= 0):
-                        lasttreemode = currenttreemode
-                    if (treestate != lasttreestate):
-                        lasttreestate = treestate
-                        log.info("api action to treestate=%d", treestate)
+                    log.info("new treestate %s", displaythread.treestate)
+                    displaythread.treemodeset = True
+                    if (displaythread.currenttreemode >= 0):
+                        displaythread.lasttreemode = displaythread.currenttreemode
+                    if (displaythread.treestate != displaythread.lasttreestate):
+                        displaythread.lasttreestate = displaythread.treestate
+                        log.info("api action to treestate=%d", displaythread.treestate)
                         mqttthread.publishStatus()
                         # if (treestate == 0):
                         #     mqttthread.client.publish(mqttthread.getandreplacevars("display","state_topic"),mqttthread.STATE_OFF)
@@ -949,15 +964,15 @@ class api:
                         #     mqttthread.client.publish(mqttthread.getandreplacevars("display","state_topic"),mqttthread.STATE_ON)                        
                 except Exception as e:
                     log.info("unknown treestate %s", value)
-                    log.error("Exception is '%s'" , e)
+                    log.exception(e)
 
             elif (action == "MODE"):
                 try:
-                    currenttreemode = modelist.index(value)
-                    log.info("new treemode %s", currenttreemode)
-                    treemodeset = True
-                    if (currenttreemode >= 0):
-                        lasttreemode = currenttreemode
+                    displaythread.currenttreemode = modelist.index(value)
+                    log.info("new treemode %s", displaythread.currenttreemode)
+                    displaythread.treemodeset = True
+                    if (displaythread.currenttreemode >= 0):
+                        displaythread.lasttreemode = displaythread.currenttreemode
                         if (mqttthread.client != None):
                             # mqttthread.client.publish(mqttthread.getandreplacevars("mode","state_topic"),modelist[currenttreemode])
                             mqttthread.publishStatus()
@@ -967,11 +982,11 @@ class api:
                     log.exception(e)
 
             elif (action == "MODENO"):
-                currenttreemode = int(value)
-                log.info("new treemode %d", currenttreemode)
-                treemodeset = True
+                displaythread.currenttreemode = int(value)
+                log.info("new treemode %d", displaythread.currenttreemode)
+                displaythread.treemodeset = True
                 if (treemode >= 0):
-                    lasttreemode = currenttreemode
+                    displaythread.lasttreemode = displaythread.currenttreemode
                     if (mqttthread.client != None):
                         # mqttthread.client.publish(mqttthread.getandreplacevars("mode","state_topic"),modelist[currenttreemode])
                         mqttthread.publishStatus()
@@ -986,25 +1001,28 @@ class api:
                     requiredbrightness = 1
                 log.info("new brightness %d", requiredbrightness)
                 tree.brightness_bits = requiredbrightness
-                mqttthread.publishStatus()
+                mqttthread.publish(mqttthread.getandreplacevars("display","brightness_state_topic"),requiredbrightness)
+                # mqttthread.publishStatus()
                 #tree.brightness = (requiredbrightness/31.0)/2.0
 
             # Brightness value as a percentage. Converted to 1 to 20 range
             elif (action == "PERCENTAGE"):
-                requiredbrightness = int((maxbrightness/100)*int(value))
-                log.debug("new brightness %s", value)
+                requiredbrightness = int((100/int(value))*maxbrightness)
+                log.debug("new brightness %s%%", value)
                 if requiredbrightness < 1:
                     requiredbrightness = 1
-                elif (requiredbrightness > 31):
-                    requiredbrightness = 31
-                log.info("new brightness (1-31) %d", requiredbrightness)
-                tree.brightness_bits = int(requiredbrightness)
+                elif (requiredbrightness > maxbrightness):
+                    requiredbrightness = maxbrightness
+                log.info("new brightness (1-%d) %d", maxbrightness, requiredbrightness)
+                tree.brightness_bits = requiredbrightness
+                mqttthread.publish(mqttthread.getandreplacevars("display","brightness_state_topic"),requiredbrightness)
+                # mqttthread.publishStatus()
 
             elif (action == "SHUTDOWN"):
                 StopAll("shutdown")
-                treestate = 0
+                displaythread.treestate = 0
                 log.debug("Shutting Down Now")
-                mqttthread.client.publish(mqttthread.getandreplacevars("display","availability_topic"),mqttthread.STATE_OFFLINE)
+                mqttthread.publish(mqttthread.getandreplacevars("display","availability_topic"),mqttthread.STATE_OFFLINE)
                 with subprocess.Popen("sudo /sbin/shutdown now", stdout=subprocess.PIPE, shell=True) as proc:
                     log.Info(proc.stdout.read())
 
@@ -1013,24 +1031,24 @@ class api:
 
             elif (action == "RESTART"):
                 log.debug("Restarting Tree Display")
-                mqttthread.client.publish(mqttthread.getandreplacevars("display","availability_topic"),mqttthread.STATE_OFFLINE)
+                mqttthread.publish(mqttthread.getandreplacevars("display","availability_topic"),mqttthread.STATE_OFFLINE)
                 StopAll("")
                 time.sleep(2)
 
             elif (action == "DISPLAYTIME"):
-                displaytime = int(value)
+                displaythread.displaytime = int(value)
                 mqttthread.publishStatus()
 
             elif ((action == "COLOR") | (action == "COLOUR")):
                 log.debug("Colour Value %s", value)
                 fixed_colour_list = value.split(",")
                 fixed_colour = (int(fixed_colour_list[0])/255, int(fixed_colour_list[1])/255, int(fixed_colour_list[2])/255)
-                currenttreemode = modecount-1
+                displaythread.currenttreemode = modecount-1
                 log.info("new colour %s", fixed_colour)
-                treemodeset = True
-                treestate = 1 # fixed mode
-                if (currenttreemode >= 0):
-                    lasttreemode = currenttreemode                
+                displaythread.treemodeset = True
+                displaythread.treestate = 1 # fixed mode
+                if (displaythread.currenttreemode >= 0):
+                    displaythread.lasttreemode = displaythread.currenttreemode                
                 mqttthread.publishStatus()
                 mqttthread.publishstateRGB("display",str(fixed_colour_list))
             elif (action == "TOGGLEMODE"):
@@ -1111,15 +1129,15 @@ def makeselector(Selections,CurrentSelection):
     return makeselector
 
 def SaveDefaults():
-    global currenttreemode, requiredbrightness, maxbrightness
+    global requiredbrightness, maxbrightness
     global mqttserver, mqttusername, mqttpassword
-    Settingsjson = { 'state':treestate, 'mode': currenttreemode, 'brightness': requiredbrightness, "displaytime": displaytime, "allowedmodes" : allowedmodes, 'maxbrightness':maxbrightness,
+    Settingsjson = { 'state':treestate, 'mode': displaythread.currenttreemode, 'brightness': requiredbrightness, "displaytime": displaythread.displaytime, "allowedmodes" : allowedmodes, 'maxbrightness':maxbrightness,
         'mqttserver':mqttserver, 'mqttusername':mqttusername, 'mqttpassword':mqttpassword  }
     with open("settings.json", "w") as fi:
         json.dump(Settingsjson, fi)
-    defaulttreemode = currenttreemode
+    defaulttreemode = displaythread.currenttreemode
     defaultrequiredbrightness = requiredbrightness
-    defaulttreestate = treestate
+    displaythread.defaulttreestate = displaythread.treestate
 
 # ------------------------------------------------ Main --------------------------------
 
@@ -1194,14 +1212,14 @@ log.info("Logging started")
 render = web.template.render('html/', cache=False)
 
 # how long to display each animation
-displaytime=60.0
+# displaytime=60.0
 timeleft = 0.0 # how long until the next displaychanged for AUto mode
 
 # setup defaults
 defaulttreemode = 1
 defaulttreestate = 0
 defaultrequiredbrightness = requiredbrightness
-defaultdisplaytime = displaytime
+defaultdisplaytime = 120
 
 # Need to start with some random colour
 fixed_colour = random_color()
@@ -1212,10 +1230,10 @@ if (os.path.isfile("settings.json")):
             my_dict = json.load(f)
         currenttreemode = my_dict["mode"]
         requiredbrightness = my_dict["brightness"]
-        displaytime = float(my_dict["displaytime"])
+        defaultdisplaytime = float(my_dict["displaytime"])
         defaulttreemode = currenttreemode
         defaultrequiredbrightness = requiredbrightness
-        defaultdisplaytime = displaytime
+        # defaultdisplaytime = displaytime
         defaulttreestate = my_dict["state"]
         allowedmodes = my_dict["allowedmodes"]
         maxbrightness = my_dict["maxbrightness"]
@@ -1227,14 +1245,13 @@ if (os.path.isfile("settings.json")):
     	log.debug("settings.json file invalid or incomplete")
 
 tree = RGBXmasTree(brightness=requiredbrightness/31)
-treemodeset = False
 
 # start threads
 
 # Start Web server
 treeweb = WebApplicationHTTP()
 #treeweb.setDaemon(True)
-treeweb.start()
+# treeweb.start()
 
 # Start Mqtt
 mqttthread = MQTTThread()
@@ -1242,12 +1259,20 @@ mqttthread.Daemon = True
 mqttthread.softwareVersion = softwareVersion
 # mqttthread.macaddress = macaddress
 # mqttthread.IPaddress = NetworksIP
-mqttthread.start()
+# mqttthread.start()
 
 # Start Tree display
 displaythread = treethread(mqttthread)
 displaythread.Daemon = True
+displaythread.displaytime = defaultdisplaytime
+# displaythread.start()
+
+
+treeweb.start()
+mqttthread.start()
 displaythread.start()
+
+displaythread.treemodeset = False
 
 # ------------------------------------- Timing loop ---------------------------------
 
@@ -1300,20 +1325,20 @@ try:
         notifier.notify("READY=1")
         log.info("Starting watchdog")
 
-    timeleft = displaytime
+    timeleft = displaythread.displaytime
     nextwatchdogtime = time.time() + WATCHDOGTIME # Next watch dog timer
 
     while not stopping:
         time.sleep(treespeed)
         timeleft = 	timeleft - treespeed
         #
-        if (timeleft < 0) or (treemodeset == True):
+        if (timeleft < 0) or (displaythread.treemodeset == True):
             #log.debug("Change %d", currenttreemode)
             displaythread.next()
-            treemodeset = False
-            timeleft = displaytime
-            if (mqttthread != None):
-                mqttthread.client.publish(mqttthread.available,mqttthread.STATE_ONLINE)
+            displaythread.treemodeset = False
+            timeleft = displaythread.displaytime
+            if (mqttthread.client != None):
+                mqttthread.publish(mqttthread.available,mqttthread.STATE_ONLINE)
 
         if systemservice:
             if (time.time() >= nextwatchdogtime):
@@ -1324,7 +1349,7 @@ try:
 except (KeyboardInterrupt, SystemExit):
     log.warning("Interrupted, shutting down")
     if mqttthread != None:
-        mqttthread.client.publish(mqttthread.available,mqttthread.STATE_OFFLINE)
+        mqttthread.publish(mqttthread.available,mqttthread.STATE_OFFLINE)
     stopping = True
     # treeweb.stop()
     StopAll("")
